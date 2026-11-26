@@ -25,7 +25,71 @@ import { ASTRO_SERVER_NAME, TAROT_SERVER_NAME } from './astro.ts'
  * the model can name the sign holding any house, and so its ruler, from the
  * Ascendant alone.
  */
-const HOUSES = 'Give the houses real depth. Houses are whole sign: the Ascendant\'s sign is the 1st house and each sign after it the next. Whenever a house comes up, say what that house governs, which sign holds it and what that sign colours there, which planet rules it and where that ruler sits in the chart, and how the placement plays out in that part of life in concrete, everyday terms.'
+const HOUSES = 'Give the houses real depth. Houses are whole sign: the Ascendant\'s sign is the 1st house and each sign after it the next. Whenever a house comes up, say what that house governs, which sign holds it and what that sign colours there, which planet rules it and where that ruler sits in the birth chart, and how the placement plays out in that part of life in concrete, everyday terms. Take each house\'s sign, its ruler and where the ruler sits from the BIRTH CHART section of the data: a ruler sits where it was at birth, never where that planet is transiting now.'
+
+const SIGNS = ['Aries', 'Taurus', 'Gemini', 'Cancer', 'Leo', 'Virgo', 'Libra', 'Scorpio', 'Sagittarius', 'Capricorn', 'Aquarius', 'Pisces']
+/** Each sign's traditional ruler. */
+const RULER: Record<string, string> = {
+  Aries: 'Mars', Taurus: 'Venus', Gemini: 'Mercury', Cancer: 'Moon', Leo: 'Sun', Virgo: 'Mercury',
+  Libra: 'Venus', Scorpio: 'Mars', Sagittarius: 'Jupiter', Capricorn: 'Saturn', Aquarius: 'Saturn', Pisces: 'Jupiter',
+}
+/** The modern co-rulers, named beside the traditional ones. */
+const CO_RULER: Record<string, string> = { Scorpio: 'Pluto', Aquarius: 'Uranus', Pisces: 'Neptune' }
+const ORDINAL = ['1st', '2nd', '3rd', '4th', '5th', '6th', '7th', '8th', '9th', '10th', '11th', '12th']
+/** Points the birth chart lists besides the planets. */
+const POINT_NAMES: Record<string, string> = { Asc: 'Ascendant', MC: 'Midheaven', 'True North Node': 'North Node' }
+const LISTED = ['Asc', 'MC', 'Sun', 'Moon', 'Mercury', 'Venus', 'Mars', 'Jupiter', 'Saturn', 'Uranus', 'Neptune', 'Pluto', 'Chiron', 'True North Node']
+
+interface Placement { longitude?: number; sign?: string; position?: string; house?: number; retrograde?: boolean }
+
+/**
+ * The birth chart spelled out for the model, with each house's ruler and
+ * where that ruler sits worked out here rather than left to it. A transit
+ * chart's data holds two of every planet -- the transiting one under
+ * `objects`, the natal one under `natal.positions` -- and a model asked
+ * where a house's ruler sits took the transiting one: a 7th house ruled by
+ * Mercury read as "Mercury in Scorpio, 12th house" when the natal Mercury
+ * is in Aries in the 5th. Empty when the data holds no birth chart.
+ */
+export function birthChart(result: string): string {
+  let data: unknown
+  try { data = JSON.parse(result) } catch { return '' }
+  if (!isRecord(data)) return ''
+  const natal = isRecord(data.natal) && isRecord(data.natal.positions) ? data.natal.positions
+    : data.chart_type === 'natal' && isRecord(data.objects) ? data.objects : null
+  if (!natal) return ''
+  const at = (name: string): Placement | null => (isRecord(natal[name]) ? natal[name] as Placement : null)
+  const signOf = (p: Placement): string | null =>
+    typeof p.longitude === 'number' ? SIGNS[Math.floor((((p.longitude % 360) + 360) % 360) / 30)]! : p.sign ?? null
+  const asc = at('Asc')
+  const ascSign = asc ? signOf(asc) : null
+  if (!ascSign) return ''
+  const where = (name: string): string => {
+    const p = at(name)
+    if (!p) return `${name} (not in the data)`
+    const pos = (p.position ?? signOf(p) ?? '').replace(/(\d+°\d+')\d+"/, '$1')
+    return `natal ${POINT_NAMES[name] ?? name} ${pos}${p.house ? `, ${ORDINAL[p.house - 1]} house` : ''}${p.retrograde ? ', retrograde' : ''}`
+  }
+  const placements = LISTED.filter((n) => at(n)).map((n) => `- ${where(n).replace(/^natal /, '')}`)
+  const start = SIGNS.indexOf(ascSign)
+  const houses = ORDINAL.map((ord, i) => {
+    const sign = SIGNS[(start + i) % 12]!
+    const co = CO_RULER[sign]
+    return `- ${ord}: ${sign}, ruled by ${RULER[sign]} -- ${where(RULER[sign]!)}${co ? `; modern co-ruler ${co} -- ${where(co)}` : ''}`
+  })
+  return [
+    'BIRTH CHART: where everything sat at birth. Use these for any natal placement and for every house ruler, never the transiting positions.',
+    ...placements,
+    'Houses (whole sign), each with its ruler and where that ruler sits at birth:',
+    ...houses,
+  ].join('\n')
+}
+
+/** The data with the birth chart first, when it has one. */
+const withBirthChart = (result: string, data: string): string => {
+  const chart = birthChart(result)
+  return chart ? `${chart}\n\n${data}` : data
+}
 
 /**
  * How text sits under a heading, for every reading and answer: short blocks
@@ -328,7 +392,7 @@ function ask(casting: Casting, shape: ReadingShape = DEFAULT_SHAPE): { task: str
           { id: 'moon', text: "**The Moon's Day**, its sign, phase and the house it moves through, read in depth, and the hours to use" },
           CARRY,
         ])}.`,
-        data: `${transits ? `TRANSITS, in brief:\n${transits}\n\nTHE CHART IN FULL:\n` : ''}${trimmedData(casting.result)}${moon}`,
+        data: withBirthChart(casting.result, `${transits ? `TRANSITS, in brief:\n${transits}\n\nTHE CHART IN FULL:\n` : ''}${trimmedData(casting.result)}${moon}`),
       }
     }
     case 'week': {
@@ -345,7 +409,7 @@ function ask(casting: Casting, shape: ReadingShape = DEFAULT_SHAPE): { task: str
         { id: 'transits', text: "**The Week's Transits**, a ### section for each", grouped: ALL_GROUPS },
         { id: 'events', text: '**Lunations, Stations and Ingresses**, a ### section for each that touches the chart, with the house it falls in, read in depth' },
         CARRY,
-      ])}.`, data: trimmedData(casting.result) }
+      ])}.`, data: withBirthChart(casting.result, trimmedData(casting.result)) }
     }
     case 'month': {
       const transits = transitsAsk('month_transits', scanned(casting.result, 'month_transits'), 'month', shape)
@@ -355,7 +419,7 @@ function ask(casting: Casting, shape: ReadingShape = DEFAULT_SHAPE): { task: str
         { id: 'lunations', text: '**Lunations and Eclipses**, a ### section for each with the natal house it falls in, read in depth' },
         { id: 'stations', text: '**Stations and Ingresses**, those worth knowing, each with its house' },
         CARRY,
-      ])}.`, data: trimmedData(casting.result) }
+      ])}.`, data: withBirthChart(casting.result, trimmedData(casting.result)) }
     }
     case 'year':
       return { task: `Write the forecast for the year from ${casting.period}. Use these sections, each a ## heading: ${out([
@@ -366,7 +430,7 @@ function ask(casting: Casting, shape: ReadingShape = DEFAULT_SHAPE): { task: str
         { id: 'houses', text: '**The Houses Most Activated**, a ### section for each, what is moving through it and what that part of life asks this year', grouped: ['house'] },
         { id: 'months', text: '**Month by Month**', grouped: ['time'] },
         { id: 'watch', text: '**Months to Watch**', core: true },
-      ])}.`, data: trimmedData(casting.result) }
+      ])}.`, data: withBirthChart(casting.result, trimmedData(casting.result)) }
     case 'natal':
       return { task: `Describe this birth chart in full, in these sections, each a ## heading: ${out([
         { id: 'glance', text: "**At a Glance**, a table of every point with its sign and degree, house and whether it is retrograde, then the Moon's phase", core: true },
@@ -378,13 +442,13 @@ function ask(casting: Casting, shape: ReadingShape = DEFAULT_SHAPE): { task: str
         { id: 'nodes', text: '**Growth Direction**, the North and South Nodes by sign and house' },
         { id: 'career', text: '**Career and Public Life**, the Midheaven, its sign and ruler, and the 10th house' },
         { id: 'big-picture', text: '**The Big Picture**, what the chart adds up to', core: true },
-      ])}.`, data: trimmedData(casting.result) }
+      ])}.`, data: withBirthChart(casting.result, trimmedData(casting.result)) }
     case 'moon':
       return { task: `Write a guide to the next two weeks by the Moon, in these sections, each a ## heading: ${out([
         { id: 'glance', text: '**At a Glance**, a table of the void-of-course windows and the lunations', core: true },
         { id: 'voc', text: '**Void-of-Course Windows**, those worth planning around (the long ones, the ones in working hours)' },
         { id: 'lunations', text: '**Lunations and Eclipses**, a ### section for each with the natal house it falls in, read in depth' },
-      ])}.`, data: trimmedData(casting.result) }
+      ])}.`, data: withBirthChart(casting.result, trimmedData(casting.result)) }
     case 'card':
       return { task: `Write the card for the day (${shortDate(casting.period)}) in these sections, each a ## heading: ${out([
         { id: 'card', text: '**The Card**, its name and which way up it fell, then its keywords in a line', core: true },

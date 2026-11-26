@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { describe, expect, it } from 'vitest'
-import { OPEN_RULES, followUpRequest, openHistory, sentAt, memoryBlock, readingRequest, trimmedData } from './prompt.ts'
+import { OPEN_RULES, birthChart, followUpRequest, openHistory, sentAt, memoryBlock, readingRequest, trimmedData } from './prompt.ts'
 import transit from '../src/test/fixtures/transit-chart.json?raw'
 import week from '../src/test/fixtures/forecast-week.json?raw'
 import { withScan } from './cast.ts'
@@ -381,4 +381,44 @@ describe('an open session', () => {
     expect(turns).toContain('): Since March.')
   })
 
+})
+
+describe('birthChart', () => {
+  it('lists the natal placements and each house with its ruler at birth, not where that planet is transiting', () => {
+    const chart = birthChart(transit)
+    const natal = (JSON.parse(transit) as { natal: { positions: Record<string, { position: string; house: number }> } }).natal.positions
+    const moving = (JSON.parse(transit) as { objects: Record<string, { position: string }> }).objects
+    expect(chart).toMatch(/^BIRTH CHART: /)
+    expect(chart).toContain(`- Mercury ${natal.Mercury!.position}, ${['1st', '2nd', '3rd', '4th', '5th', '6th', '7th', '8th', '9th', '10th', '11th', '12th'][natal.Mercury!.house - 1]} house`)
+    // Libra rising: the 1st is Libra, ruled by Venus at its natal place.
+    expect(chart).toContain(`- 1st: Libra, ruled by Venus -- natal Venus ${natal.Venus!.position}`)
+    expect(chart).toContain('- 9th: Gemini, ruled by Mercury -- natal Mercury')
+    expect(chart).toContain('- 2nd: Scorpio, ruled by Mars -- natal Mars')
+    expect(chart).toContain('; modern co-ruler Pluto -- natal Pluto')
+    expect(chart).not.toContain(moving.Mercury!.position.replace(/(\d+°\d+')\d+"/, '$1'))
+    expect(chart.split('\n').filter((l) => /^- \d+(st|nd|rd|th): /.test(l))).toHaveLength(12)
+  })
+
+  it('reads a birth chart cast on its own, where the natal points are the objects', () => {
+    const chart = birthChart(natalChart)
+    expect(chart).toContain('- Ascendant 13°41\' Libra, 1st house')
+    expect(chart).toContain('- 1st: Libra, ruled by Venus -- natal Venus')
+    expect(chart).not.toMatch(/\d+°\d+'\d+"/)
+  })
+
+  it('is empty for data with no birth chart', () => {
+    expect(birthChart('not json')).toBe('')
+    expect(birthChart(JSON.stringify({ void: [], lunations: [] }))).toBe('')
+  })
+
+  it('comes first in the data of every chart reading and its questions', () => {
+    const today = readingRequest(casting({}), sam, new Date(2026, 9, 13))
+    expect(today.input).toMatch(/BIRTH CHART: [\s\S]*TRANSITS, in brief:/)
+    expect(today.system).toContain('a ruler sits where it was at birth, never where that planet is transiting now')
+    for (const c of [casting({ kind: 'week', result: week }), casting({ kind: 'month', result: month }), casting({ kind: 'natal', period: 'natal', result: natalChart })]) {
+      expect(readingRequest(c, sam, new Date(2026, 9, 13)).input).toContain('Houses (whole sign), each with its ruler')
+    }
+    const asked = followUpRequest(casting({ reading: 'A reading.' }), [], 'Where is my Mercury?', sam, new Date(2026, 9, 13))
+    expect(asked.input + asked.system).toContain('BIRTH CHART: ')
+  })
 })
