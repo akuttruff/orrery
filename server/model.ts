@@ -358,6 +358,7 @@ export async function writeWithModel(
   let stats: ReplyStats | null = null
   const trail = new Trail()
   let status = ''
+  let ended = false
   for await (const evt of sseEvents(res.body)) {
     const next = statusOf(evt)
     if (next && next !== status) {
@@ -372,6 +373,7 @@ export async function writeWithModel(
     } else if (evt.type === 'error') {
       throw new ModelError(evt.error?.message || 'LM Studio reported an error')
     } else if (evt.type === 'chat.end') {
+      ended = true
       stats = replyStats(evt.result?.stats, model)
       if (trail.take({ type: 'message.start' }) === 'steps') onTrail?.(trail.copy())
     } else {
@@ -380,7 +382,16 @@ export async function writeWithModel(
       else if (change === 'thinking') onThinking?.(evt.content || '')
     }
   }
+  // A finished reply always closes with chat.end. A stream that stops without it is a model that died part-way
+  // (a crash, or out of memory): LM Studio logs the error but does not always send it down the stream.
+  if (!ended) throw new ModelError(crashMessage(model, text))
   return { text, trail: trail.copy(), stats }
+}
+
+/** What to say when LM Studio's stream stops without finishing the reply. */
+export function crashMessage(model: string, text: string): string {
+  const what = text.trim() ? 'stopped part-way through' : 'stopped before writing anything'
+  return `${model} ${what}: LM Studio ended the reply without finishing it, which usually means the model crashed or ran out of memory. Check what is loaded in LM Studio (two large models at once can run out), then try again.`
 }
 
 async function describeHttpError(res: Response): Promise<string> {

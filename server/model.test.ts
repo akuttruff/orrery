@@ -53,6 +53,16 @@ describe('writeWithModel', () => {
     expect(trails.at(-1)).toEqual(reply.trail)
   })
 
+  it('calls a stream that stops without chat.end a crash, whether or not any text came first', async () => {
+    // What LM Studio sent when the 122b segfaulted: the stream opened, then simply ended.
+    const silent = lmStudio([{ type: 'chat.start' }, { type: 'prompt_processing.start' }])
+    await expect(writeWithModel(config, { system: 's', input: 'i' }, () => {}, { fetchImpl: silent.fetchImpl }))
+      .rejects.toThrow('m stopped before writing anything: LM Studio ended the reply without finishing it, which usually means the model crashed or ran out of memory')
+    const cut = lmStudio([{ type: 'message.delta', content: 'Half a ' }])
+    await expect(writeWithModel(config, { system: 's', input: 'i' }, () => {}, { fetchImpl: cut.fetchImpl }))
+      .rejects.toThrow('m stopped part-way through')
+  })
+
   it('sends no integrations when the request names no tools, and opens a thinking step from a bare delta', async () => {
     const lm = lmStudio([{ type: 'reasoning.delta', content: 'hm' }, { type: 'message.delta', content: 'ok' }, { type: 'chat.end', result: {} }])
     const reply = await writeWithModel(config, { system: 's', input: 'i' }, () => {}, { fetchImpl: lm.fetchImpl })
