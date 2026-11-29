@@ -341,6 +341,8 @@ describe('an open session', () => {
     expect(OPEN_RULES).toContain('including the results from earlier turns')
     expect(OPEN_RULES).toContain('Call a tool only for what those results do not already hold')
     expect(OPEN_RULES).toContain('[Sent …] line')
+    // A past transit is looked up, not refused because an earlier, forward-looking scan doesn't list it.
+    expect(OPEN_RULES).toContain('call find_transit_dates')
   })
 
   const step = (name: string, args: Record<string, unknown>, output: string) => ({ kind: 'tool' as const, name, ok: true, args, output })
