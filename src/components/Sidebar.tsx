@@ -2,6 +2,7 @@ import { useState, type PointerEvent as ReactPointerEvent, type KeyboardEvent as
 import { PanelLeftClose, Plus, Settings as SettingsIcon, Star, Trash2 } from 'lucide-react'
 import { KIND_LABEL, KIND_ORDER, byPlace } from '../lib/kinds.ts'
 import { formatWhen } from '../lib/when.ts'
+import { listTitle } from '../lib/shape.ts'
 import type { CastingSummary, Kind } from '../types.ts'
 import { GroupBox, SelectBar, SelectRow, SelectToggle } from './SelectMode.tsx'
 import useSelection from '../hooks/useSelection.ts'
@@ -159,7 +160,7 @@ function SideRow({ casting: c, active, onOpen, onStar, onRemove }: SideRowProps)
       <button type="button" className={`side-row${active ? ' active' : ''}`} aria-current={active ? 'true' : undefined} onClick={onOpen}>
         <span className="side-dot" aria-hidden="true" />
         <span className="side-main">
-          <span className="side-name">{c.title}</span>
+          <span className="side-name">{listTitle(c)}</span>
           <span className="side-time">
             {writing ? <span className="side-working"><span className="pulse" aria-hidden="true" /> Writing</span> : STATE_LABEL[c.readingState]}
             {questions ? ` · ${questions}` : ''} · {formatWhen(c.updatedAt)}

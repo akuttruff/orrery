@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { Star } from 'lucide-react'
 import { KIND_LABEL, KIND_ORDER, byPlace } from '../lib/kinds.ts'
 import { formatWhen } from '../lib/when.ts'
+import { listTitle } from '../lib/shape.ts'
 import type { CastingSummary, Kind } from '../types.ts'
 import { GroupBox, SelectBar, SelectRow, SelectToggle } from './SelectMode.tsx'
 import useSelection from '../hooks/useSelection.ts'
@@ -71,7 +72,7 @@ function RecentRow({ casting: c, onOpen }: { casting: CastingSummary; onOpen: ()
   return (
     <li>
       <button type="button" onClick={onOpen}>
-        <span className="recent-title">{c.starred && <Star size={12} className="starred" aria-label="Starred" />}{c.title}</span>
+        <span className="recent-title">{c.starred && <Star size={12} className="starred" aria-label="Starred" />}{listTitle(c)}</span>
         <span className="recent-state">{STATE_LABEL[c.readingState]}{questions ? ` · ${questions}` : ''} · {formatWhen(c.updatedAt)}</span>
       </button>
     </li>

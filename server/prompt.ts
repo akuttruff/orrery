@@ -255,7 +255,9 @@ export function focusBlock(shape: ReadingShape, kind: Casting['kind']): string |
   return [
     'FOCUS, as they asked:',
     lead.length ? `Lead with ${lead.join('; then ')}. Give these the full treatment and the other ${what} a line each${shape.parts.includes('glance') ? ', in the At a Glance table' : ''}. Never drop one silently, never invent one to fill the focus, and say plainly when nothing in the data touches it.` : null,
-    personal ? 'Keep to the personal planets: read in full only the contacts the transiting Sun, Moon, Mercury, Venus and Mars make, and give the slower planets a line each at most.' : null,
+    personal && kind === 'today'
+      ? 'Keep to the short term, today and the next day or two: lead with what is exact today, the Moon\'s day and what applies within the next day or two. Read in full only the contacts the transiting Sun, Moon, Mercury, Venus and Mars make; the slower planets are the backdrop, a few lines at most, never the lead, however close their orb.'
+      : personal ? 'Keep to the personal planets: read in full only the contacts the transiting Sun, Moon, Mercury, Venus and Mars make, and give the slower planets a line each at most.' : null,
   ].filter(Boolean).join(' ')
 }
 
@@ -326,7 +328,7 @@ function transitsAsk(key: 'week_transits' | 'month_transits', total: number, per
  * `grouped` ones give way, under those ways of organising, to the one
  * section that groups their contacts.
  */
-interface Section { id: string; text: string; core?: boolean; grouped?: OrganiseId[] }
+interface Section { id: string; text: string; core?: boolean; grouped?: OrganiseId[]; brief?: string }
 const ALL_GROUPS: OrganiseId[] = ['time', 'house', 'planet']
 
 /** The section that groups a reading's contacts, by the way the shape organises them. */
@@ -347,7 +349,10 @@ function outline(kind: Casting['kind'], sections: Section[], shape: ReadingShape
   const on = (id: PartId): boolean => shape.parts.includes(id)
   const glance = shape.length === 'glance'
   let kept = sections.filter((s) => (s.id === 'glance' ? on('glance') || glance : s.id === 'carry' ? on('carry') : s.id === 'moon' ? on('moon') : true))
+  // Keeping to the personal planets drops the slow backdrop; a day keeps a few lines of it at the end (`brief`), when no grouping section already holds it.
+  const backdrop = shape.focus.includes('personal') && shape.organise === 'contact' && !glance ? kept.find((s) => s.id === 'backdrop')?.brief : undefined
   if (shape.focus.includes('personal')) kept = kept.filter((s) => s.id !== 'backdrop')
+  if (backdrop) kept.push({ id: 'backdrop', text: backdrop })
   if (!shape.parts.includes('actions')) kept = kept.filter((s) => s.id !== 'todo')
   if (glance) kept = kept.filter((s) => s.core)
   else if (shape.organise !== 'contact') {
@@ -388,7 +393,7 @@ function ask(casting: Casting, shape: ReadingShape = DEFAULT_SHAPE): { task: str
           { id: 'glance', text: '**At a Glance**, a table of every contact with its exact moment and the houses at both ends', core: true },
           { id: 'exact', text: '**Exact Today**', grouped: ALL_GROUPS },
           { id: 'coming', text: '**Coming Up**, the contacts applying within the next day or two', grouped: ALL_GROUPS },
-          { id: 'backdrop', text: '**The Backdrop**, the slower contacts still in orb', grouped: ALL_GROUPS },
+          { id: 'backdrop', text: '**The Backdrop**, the slower contacts still in orb', grouped: ALL_GROUPS, brief: '**The Backdrop**, two or three lines naming the slow contacts still in orb and the tone they set, none read in depth' },
           { id: 'moon', text: "**The Moon's Day**, its sign, phase and the house it moves through, read in depth, and the hours to use" },
           CARRY,
         ])}.`,

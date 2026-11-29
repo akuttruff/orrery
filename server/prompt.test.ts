@@ -308,7 +308,8 @@ describe('the shape of a reading', () => {
     expect(r.system).toContain('then the easy contacts (trines and sextiles)')
     expect(r.system).toContain('love and relationships (the 5th, 7th and 8th houses, Venus), and work and money')
     expect(r.system).toContain('Never drop one silently, never invent one to fill the focus')
-    const personal = shaped({ focus: ['personal'] })
+    // A week kept to the personal planets drops the slow backdrop.
+    const personal = shaped({ focus: ['personal'] }, { kind: 'week', result: week })
     expect(personal.system).toContain('Keep to the personal planets')
     expect(personal.input).not.toContain('**The Backdrop**')
     expect(shaped({}).system).not.toContain('FOCUS')
@@ -316,6 +317,23 @@ describe('the shape of a reading', () => {
     expect(followUpRequest(c, [], 'why?', sam, day).system).toContain('what touches home and family')
     // Tarot takes no focus.
     expect(shaped({ focus: ['challenges'] }, { kind: 'spread', result: three }).system).not.toContain('FOCUS')
+  })
+
+  it('keeps a short-term day to today and the next day or two, with the slow backdrop a few closing lines', () => {
+    const r = shaped({ focus: ['personal'] })
+    expect(r.system).toContain('Keep to the short term, today and the next day or two')
+    expect(r.system).toContain('never the lead, however close their orb')
+    expect(r.system).not.toContain('Keep to the personal planets')
+    expect(r.input).not.toContain('the slower contacts still in orb')
+    const backdrop = r.input.indexOf('**The Backdrop**, two or three lines')
+    expect(backdrop).toBeGreaterThan(r.input.indexOf("**The Moon's Day**"))
+    expect(backdrop).toBeLessThan(r.input.indexOf('**To Carry**'))
+    // Grouped by house or cut to a glance, the brief backdrop is left out: the grouping or the table holds the slow contacts.
+    expect(shaped({ focus: ['personal'], organise: 'house' }).input).not.toContain('**The Backdrop**')
+    expect(shaped({ focus: ['personal'], length: 'glance' }).input).not.toContain('**The Backdrop**')
+    // The follow-up answers keep the same focus.
+    const c = casting({ reading: 'R', readingState: 'done', shape: { ...DEFAULT_SHAPE, focus: ['personal'] } })
+    expect(followUpRequest(c, [], 'why?', sam, day).system).toContain('Keep to the short term')
   })
 
   it('asks for the thinking level chosen, for the reading and its answers', () => {

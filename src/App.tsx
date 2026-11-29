@@ -13,7 +13,7 @@ import { api } from './lib/api.ts'
 import type { CastOptions } from './lib/api.ts'
 import { noReply } from './lib/reach.ts'
 import { DEFAULT_STYLE, isStyleId, type StyleId } from './lib/styles.ts'
-import { DEFAULT_SHAPE, shapeOf, type ReadingShape, type ThinkingId } from './lib/shape.ts'
+import { DEFAULT_SHAPE, listTitle, shapesOf, type ReadingShape, type ShapesByKind, type ThinkingId } from './lib/shape.ts'
 import type { Birth } from './components/BirthFields'
 import { DEFAULT_SPREAD, isSpreadId, type SpreadId } from './lib/spreads.ts'
 import type { Who } from './components/WhoseChart'
@@ -91,11 +91,16 @@ export default function App() {
     setStyleState(s)
     try { localStorage.setItem('orrery.style', s) } catch { /* a preference, not a record */ }
   }
-  // The shape of the next reading: length, organisation, parts, focus, writing and thinking (kept on this device).
-  const [shape, setShapeState] = useState<ReadingShape>(() => { try { return shapeOf(JSON.parse(localStorage.getItem('orrery.shape') ?? 'null')) } catch { return shapeOf(null) } })
-  const setShape = (s: ReadingShape): void => {
-    setShapeState(s)
-    try { localStorage.setItem('orrery.shape', JSON.stringify(s)) } catch { /* a preference, not a record */ }
+  // The shape of the next reading, one for each kind, so a short-term day does not shorten a year (kept on this device).
+  // A kind not shaped yet starts from the single shape kept before there was one for each.
+  const [shapes, setShapesState] = useState<ShapesByKind>(() => {
+    try { return shapesOf(JSON.parse(localStorage.getItem('orrery.shapes') ?? 'null'), JSON.parse(localStorage.getItem('orrery.shape') ?? 'null')) } catch { return shapesOf(null, null) }
+  })
+  const shapeOfKind = (kind: Kind): ReadingShape => shapes[kind] ?? shapes.base
+  const setShape = (kind: Kind, s: ReadingShape): void => {
+    const next = { ...shapes, [kind]: s }
+    setShapesState(next)
+    try { localStorage.setItem('orrery.shapes', JSON.stringify(next)) } catch { /* a preference, not a record */ }
   }
   // The thinking levels the chosen model takes, for the shape's Thinking row; null until known or when LM Studio can't say.
   const [thinking, setThinking] = useState<string[] | null>(null)
@@ -128,9 +133,12 @@ export default function App() {
     pickWho(person.id)
   }
   const openChoice = (): CastOptions => ({ note: note.trim(), shape: openShape, ...(who === 'me' ? {} : { personId: who }), ...(birth ? { birth } : {}) })
-  const choice: CastOptions = who === 'me'
-    ? { memory: memoryOn, memoryExcluded: memoryOn ? excluded : [], style, shape, note: note.trim(), spread }
-    : { memory: false, memoryExcluded: [], style, shape, note: note.trim(), spread, personId: who }
+  const choice = (kind: Kind): CastOptions => {
+    const shape = shapeOfKind(kind)
+    return who === 'me'
+      ? { memory: memoryOn, memoryExcluded: memoryOn ? excluded : [], style, shape, note: note.trim(), spread }
+      : { memory: false, memoryExcluded: [], style, shape, note: note.trim(), spread, personId: who }
+  }
   // The day's card, once drawn, is opened rather than drawn again.
   const todaysCard = recent.find((c) => c.kind === 'card' && c.period === todayKey())
   // A tile opens the popup for these choices; the cast waits for its button.
@@ -359,7 +367,7 @@ export default function App() {
                 {writing.map((c) => (
                   <button key={c.id} type="button" className="writing-row" onClick={() => void open(c.id)}>
                     <span className="pulse" aria-hidden="true" />
-                    <span className="writing-text"><b>{KIND_LABEL[c.kind]}</b> · {c.title}</span>
+                    <span className="writing-text"><b>{KIND_LABEL[c.kind]}</b> · {listTitle(c)}</span>
                     <span className="writing-state">Writing{c.written.startedAt ? ` since ${formatWhen(c.written.startedAt)}` : ''}…</span>
                     <ChevronRight size={16} aria-hidden="true" />
                   </button>
@@ -389,7 +397,7 @@ export default function App() {
           kind={pending}
           note={note}
           style={style}
-          shape={pending === 'open' ? openShape : shape}
+          shape={pending === 'open' ? openShape : shapeOfKind(pending)}
           thinking={thinking}
           spread={spread}
           me={profile?.name ?? ''}
@@ -402,7 +410,7 @@ export default function App() {
           busy={busy !== null}
           onNote={setNote}
           onStyle={setStyle}
-          onShape={pending === 'open' ? (s) => setOpenThinking(s.thinking) : setShape}
+          onShape={pending === 'open' ? (s) => setOpenThinking(s.thinking) : (s) => setShape(pending, s)}
           onSpread={setSpread}
           onMemory={(on) => void setMemoryOn(on)}
           onExclude={exclude}
@@ -415,7 +423,7 @@ export default function App() {
             const kind = pending
             setPending(null)
             // An open session's message is sent, so it is not left in the box for the next one.
-            if (kind === 'open') { void cast(kind, openChoice()); setNote(''); setBirth(null) } else void cast(kind, choice)
+            if (kind === 'open') { void cast(kind, openChoice()); setNote(''); setBirth(null) } else void cast(kind, choice(kind))
           }}
           onClose={closeSheet}
         />

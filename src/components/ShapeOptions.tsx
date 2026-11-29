@@ -1,6 +1,6 @@
 import {
-  AREAS, DEFAULT_SHAPE, FOCUS, LENGTHS, ORGANISE, PARTS, WRITING,
-  isDefaultShape, optionsFor, shapeFor, shapeOf,
+  AREAS, DEFAULT_SHAPE, LENGTHS, ORGANISE, PARTS, WRITING,
+  focusFor, isDefaultShape, optionsFor, shapeFor, shapeOf,
   type Option, type ReadingShape,
 } from '../lib/shape.ts'
 import type { Kind } from '../types.ts'
@@ -52,7 +52,7 @@ export default function ShapeOptions({ kind, value, onChange, thinking, disabled
       {radios('Length', LENGTHS, shape.length, (length) => set({ length }))}
       {offered.organise.length > 1 && radios('Organise', ORGANISE.filter((o) => offered.organise.includes(o.id)), shape.organise, (organise) => set({ organise }))}
       {toggles('Include', PARTS.filter((p) => offered.parts.includes(p.id)), shape.parts, (id) => set({ parts: toggle(whole.parts, id) }))}
-      {offered.focus.length > 0 && toggles('Lead with', FOCUS.filter((f) => offered.focus.includes(f.id)), shape.focus, (id) => set({ focus: toggle(whole.focus, id) }))}
+      {offered.focus.length > 0 && toggles('Lead with', focusFor(kind), shape.focus, (id) => set({ focus: toggle(whole.focus, id) }))}
       {offered.areas && toggles('Life areas', AREAS, shape.areas, (id) => set({ areas: toggle(whole.areas, id) }))}
       {radios('Writing', WRITING, shape.writing, (writing) => set({ writing }))}
       <ThinkingChips value={shape.thinking} thinking={thinking} disabled={disabled} onPick={(id) => set({ thinking: id })} />

@@ -6,7 +6,7 @@
  * a shape into the brief; the default shape asks for exactly what every
  * reading asked for before there was a choice.
  */
-import type { Kind } from '../types.ts'
+import { KINDS, type Kind } from '../types.ts'
 
 export type LengthId = 'glance' | 'short' | 'standard' | 'deep'
 export type OrganiseId = 'contact' | 'time' | 'house' | 'planet'
@@ -115,6 +115,24 @@ export const DEFAULT_SHAPE: ReadingShape = {
 
 const TRANSITS: Kind[] = ['today', 'week', 'month', 'year']
 
+/**
+ * The focus options as a kind offers them. On a day, keeping to the personal
+ * planets is keeping to the short term: the Moon and the fast planets are what
+ * changes from one day to the next, so it is named for that.
+ */
+export function focusFor(kind: Kind): Option<FocusId>[] {
+  const offered = optionsFor(kind).focus
+  return FOCUS.filter((f) => offered.includes(f.id)).map((f) => (f.id === 'personal' && kind === 'today'
+    ? { ...f, label: 'Short-term', hint: 'Today and the next day or two first: the Moon and the fast planets in full, the slow backdrop in a few lines' }
+    : f))
+}
+
+/** Whether a reading is a day kept to the short term. */
+export const isShortTerm = (c: { kind: Kind; shape?: ReadingShape | null }): boolean => c.kind === 'today' && shapeFor(c.shape, 'today').focus.includes('personal')
+
+/** A reading's title as the lists show it: a day kept to the short term says so, whatever its shape was changed to since. */
+export const listTitle = (c: { kind: Kind; title: string; shape?: ReadingShape | null }): string => (isShortTerm(c) ? `${c.title} · short-term` : c.title)
+
 /** What each kind of reading can be shaped by; the rest is hidden for it and ignored in its brief. */
 export function optionsFor(kind: Kind): { organise: OrganiseId[]; parts: PartId[]; focus: FocusId[]; areas: boolean } {
   const transits = TRANSITS.includes(kind)
@@ -151,6 +169,18 @@ export function shapeOf(v: unknown): ReadingShape {
     focus: pickAll(s.focus, FOCUS),
     areas: pickAll(s.areas, AREAS),
   }
+}
+
+/** The next reading's shape for each kind that has been shaped, and the one a kind not shaped yet starts from. */
+export type ShapesByKind = Partial<Record<Kind, ReadingShape>> & { base: ReadingShape }
+
+/** What was kept on the device, as shapes by kind: junk dropped, `legacy` (the single shape kept before) the base. */
+export function shapesOf(v: unknown, legacy: unknown): ShapesByKind {
+  const out: ShapesByKind = { base: shapeOf(legacy) }
+  if (!v || typeof v !== 'object' || Array.isArray(v)) return out
+  const kept = v as Record<string, unknown>
+  for (const kind of KINDS) if (kept[kind] && typeof kept[kind] === 'object') out[kind] = shapeOf(kept[kind])
+  return out
 }
 
 /** Whether a value is a whole, well-formed shape, for checking a request. */
@@ -197,7 +227,7 @@ export function shapeSummary(shape: ReadingShape | null | undefined, kind: Kind)
   const words: string[] = []
   if (s.length !== 'standard') words.push(label(LENGTHS, s.length))
   if (s.organise !== 'contact') words.push(label(ORGANISE, s.organise).toLowerCase())
-  for (const id of s.focus) words.push(label(FOCUS, id).toLowerCase())
+  for (const id of s.focus) words.push(label(focusFor(kind), id).toLowerCase())
   for (const id of s.areas) words.push(label(AREAS, id).toLowerCase())
   const added = s.parts.filter((id) => !DEFAULT_SHAPE.parts.includes(id))
   const dropped = DEFAULT_SHAPE.parts.filter((id) => !s.parts.includes(id) && optionsFor(kind).parts.includes(id))

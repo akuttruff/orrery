@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { DEFAULT_SHAPE, isDefaultShape, isShape, optionsFor, shapeFor, shapeOf, shapeSummary, thinkingFor } from './shape.ts'
+import { DEFAULT_SHAPE, focusFor, isDefaultShape, isShape, listTitle, optionsFor, shapeFor, shapeOf, shapesOf, shapeSummary, thinkingFor } from './shape.ts'
 
 describe('shapeOf', () => {
   it('makes anything a whole shape: the default for nothing or junk, what is known kept, the rest dropped', () => {
@@ -74,5 +74,35 @@ describe('optionsFor and thinkingFor', () => {
     expect(thinkingFor([]).map((t) => t.id)).toEqual([''])
     expect(thinkingFor(['off', 'on']).map((t) => t.id)).toEqual(['', 'off', 'on'])
     expect(thinkingFor(['low', 'medium', 'high']).map((t) => t.id)).toEqual(['', 'low', 'medium', 'high'])
+  })
+})
+
+describe('a short-term day', () => {
+  const personal = { ...DEFAULT_SHAPE, focus: ['personal' as const] }
+
+  it('names the personal-planets focus for the short term on a day, and for the planets elsewhere', () => {
+    expect(focusFor('today').find((f) => f.id === 'personal')?.label).toBe('Short-term')
+    expect(focusFor('week').find((f) => f.id === 'personal')?.label).toBe('Personal planets')
+    expect(focusFor('natal').map((f) => f.id)).toEqual(['challenges', 'supports'])
+    expect(shapeSummary(personal, 'today')).toBe('short-term')
+    expect(shapeSummary(personal, 'week')).toBe('personal planets')
+  })
+
+  it('says so in the lists, from the shape it has now', () => {
+    expect(listTitle({ kind: 'today', title: 'Today · Nov 29', shape: personal })).toBe('Today · Nov 29 · short-term')
+    expect(listTitle({ kind: 'today', title: 'Today · Nov 29', shape: null })).toBe('Today · Nov 29')
+    expect(listTitle({ kind: 'week', title: 'Week of Nov 23', shape: personal })).toBe('Week of Nov 23')
+  })
+})
+
+describe('shapesOf', () => {
+  it('keeps a shape for each kind, starting the rest from the single shape kept before', () => {
+    const legacy = { ...DEFAULT_SHAPE, length: 'short' }
+    const s = shapesOf({ today: { ...DEFAULT_SHAPE, focus: ['personal'] }, bogus: { length: 'deep' }, week: 'junk' }, legacy)
+    expect(s.base.length).toBe('short')
+    expect(s.today?.focus).toEqual(['personal'])
+    expect(s.week).toBeUndefined()
+    expect('bogus' in s).toBe(false)
+    expect(shapesOf(null, null)).toEqual({ base: DEFAULT_SHAPE })
   })
 })
