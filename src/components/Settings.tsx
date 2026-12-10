@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { X } from 'lucide-react'
 import { api } from '../lib/api.ts'
+import ModelMemory from './ModelMemory.tsx'
 import type { Config, Person, Profile } from '../types.ts'
 
 interface SettingsProps {
@@ -133,6 +134,13 @@ export default function Settings({ profile, config, onSaved, onClose, onMemories
             {REASONING.map((r) => <option key={r.value} value={r.value}>{r.label}</option>)}
           </select>
         </label>
+
+        <h3 className="section-title">Models in memory</h3>
+        <p className="field-hint">
+          What LM Studio has loaded, across all the apps on this Mac. Eject a model you&apos;re not using before
+          loading a big one; a reading on an ejected model loads it again when it starts.
+        </p>
+        <ModelMemory inUse={[config.model, config.preferredModel, config.fastModel].filter(Boolean)} />
 
         <h3 className="section-title">Memory</h3>
         <label className="toggle">

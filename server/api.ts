@@ -11,6 +11,7 @@ import { castResult, isSpreadId, periodFor, titleFor } from './cast.ts'
 import { birthOf } from '../src/lib/open.ts'
 import type { SpreadId } from './cast.ts'
 import { listModels, reasoningOptions, writeWithModel } from './model.ts'
+import { ModelMemory, TooBigError } from './lm-memory.ts'
 import { Memories, MemoryInputError, memoryPath } from './memory.ts'
 import { REMEMBER_TIMEOUT_MS, parseFacts, rememberRequest } from './remember.ts'
 import { followUpRequest, readingRequest } from './prompt.ts'
@@ -196,6 +197,10 @@ export function createMiddleware(state: ApiState): Handler {
   const { store, call, readings, memories, pulling } = state
 
   /** Whether a casting is read with memories: its own switch, else Settings'. */
+  const memory = new ModelMemory(() => {
+    const c = store.getConfig()
+    return { base: c.lmStudioUrl, token: c.apiToken }
+  })
   const memoryOn = (casting: Casting): boolean => casting.memory ?? store.getConfig().memoryDefault === 'on'
 
   /** The memory lines for a casting's reading or answer, and the ids they came from; none when memory is off. */
@@ -378,6 +383,28 @@ export function createMiddleware(state: ApiState): Handler {
     }
     if (url === '/api/models' && method === 'GET') {
       void listModels(store.getConfig()).then((r) => json(res, 200, r))
+      return undefined
+    }
+    // Which models LM Studio holds in memory: Settings' list, with Eject and Load.
+    if (url === '/api/lm-memory' && method === 'GET') {
+      void memory.report()
+        .then((r) => json(res, 200, { ...r, error: null }))
+        .catch((err: Error) => json(res, 200, { models: [], totalBytes: 0, budgetBytes: 0, usedBytes: 0, errors: {}, error: err.message }))
+      return undefined
+    }
+    const memAction = /^\/api\/lm-memory\/(load|eject)$/.exec(url)
+    if (memAction && method === 'POST') {
+      void readBody(req).then(async (body) => {
+        const model = str(body.model)
+        if (!model) return json(res, 400, { error: 'Say which model.' })
+        try {
+          if (memAction[1] === 'eject') await memory.eject(model)
+          else await memory.load(model, { force: body.force === true })
+        } catch (err) {
+          return json(res, err instanceof TooBigError ? 409 : 400, { error: (err as Error).message, tooBig: err instanceof TooBigError })
+        }
+        json(res, 200, { ...(await memory.report()), error: null })
+      }).catch(fail)
       return undefined
     }
 
